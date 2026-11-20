@@ -12,8 +12,12 @@ jobs:
       - name: Отримати код
         uses: actions/checkout@v4
 
-      - name: Встановити залежності
-        run: | sudo apt-get update sudo apt-get install -y python3-pip git zip unzip openjdk-17-jdk-headless \ autoconf automake libtool pkg-config zlib1g-dev libncurses-dev \ libtinfo5 cmake libffi-dev libssl-dev build-essential pip3 install --user --upgrade buildozer "cython==0.29.36" echo "$HOME/.local/bin" >> $GITHUB_PATH 
+      - name: Встановити системні пакети
+        run: sudo apt-get update && sudo apt-get install -y python3-pip git zip unzip openjdk-17-jdk-headless autoconf automake libtool pkg-config zlib1g-dev libncurses-dev libtinfo5 cmake libffi-dev libssl-dev build-essential
+
+      - name: Встановити Buildozer
+        run: pip3 install --user --upgrade buildozer "cython==0.29.36" && echo "$HOME/.local/bin" >> $GITHUB_PATH
+
       - name: Зібрати APK
         run: buildozer -v android debug
 
