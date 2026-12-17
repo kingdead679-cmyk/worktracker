@@ -8,6 +8,14 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash   # bash -eo pipefail: помилка в pipe не губиться
+
+    env:
+      SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+      BUILD_TOOLS: "33.0.2"
+
     steps:
       - name: Отримати код
         uses: actions/checkout@v4
@@ -21,22 +29,53 @@ jobs:
           pip3 install --user "buildozer==1.5.0" "cython==0.29.36"
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
+      # Перший запуск лише завантажує SDK/NDK. Він може впасти на build-tools rc,
+      # тому помилка тут ігнорується (повний лог зберігається окремо).
+      - name: Підготувати Android SDK
+        run: |
+          buildozer -v android debug > prepare.log 2>&1 || true
+          tail -n 20 prepare.log
+
+      - name: Встановити build-tools ${{ env.BUILD_TOOLS }}
+        run: |
+          SDKM=$(find "$SDK_ROOT" -name sdkmanager -type f | head -n 1)
+          echo "sdkmanager: $SDKM"
+          test -n "$SDKM"
+          yes | "$SDKM" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKM" --sdk_root="$SDK_ROOT" "build-tools;${BUILD_TOOLS}" "platform-tools" "platforms;android-33"
+          # прибрати передрелізні версії, щоб buildozer їх не обрав
+          rm -rf "$SDK_ROOT"/build-tools/*rc*
+          ls "$SDK_ROOT/build-tools"
+
       - name: Зібрати APK
         run: |
-          # Перший запуск завантажить SDK; може впасти на build-tools rc
-          buildozer -v android debug || true
-          SDKM=$(find $HOME/.buildozer/android/platform/android-sdk -name sdkmanager -type f | head -n 1)
-          echo "sdkmanager: $SDKM"
-          yes | "$SDKM" --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;33.0.2" || true
-          rm -rf $HOME/.buildozer/android/platform/android-sdk/build-tools/*rc*
           buildozer -v android debug 2>&1 | tee build.log
+          ls -la bin/
 
       - name: Показати помилки
         if: failure()
-        run: grep -n -i -B3 -A12 "error\|failed" build.log | tail -120
+        run: |
+          n=$(grep -n "Buildozer failed to execute" build.log | tail -1 | cut -d: -f1 || true)
+          if [ -n "$n" ]; then
+            start=$((n-100)); [ $start -lt 1 ] && start=1
+            sed -n "${start},${n}p" build.log
+          else
+            tail -n 150 build.log || tail -n 150 prepare.log
+          fi
 
       - name: Зберегти APK
         uses: actions/upload-artifact@v4
         with:
           name: worktracker-apk
           path: bin/*.apk
+          if-no-files-found: error
+
+      - name: Зберегти логи
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            prepare.log
+            build.log
+          if-no-files-found: ignore
