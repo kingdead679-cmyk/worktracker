@@ -29,7 +29,11 @@ jobs:
           echo "sdkmanager: $SDKM"
           yes | "$SDKM" --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;33.0.2" || true
           rm -rf $HOME/.buildozer/android/platform/android-sdk/build-tools/*rc*
-          buildozer -v android debug
+          buildozer -v android debug 2>&1 | tee build.log
+
+      - name: Показати помилки
+        if: failure()
+        run: grep -n -i -B3 -A12 "error\|failed" build.log | tail -120
 
       - name: Зберегти APK
         uses: actions/upload-artifact@v4
